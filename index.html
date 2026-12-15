@@ -1,0 +1,953 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#1a73e8">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icono-180.png">
+<title>Calculadora sous vide</title>
+<style>
+  body{font-family:Arial,sans-serif;background:#f4f5f7;margin:0;padding:20px;color:#202124}
+  .pagina{max-width:1040px;margin:auto}
+  .card{background:#fff;padding:24px;border-radius:14px;box-shadow:0 4px 14px rgba(0,0,0,.08)}
+  .columnas{display:grid;gap:20px;grid-template-areas:"campos" "resultado" "relojes" "plan" "registro"}
+  .zona-plan{grid-area:plan}
+  .zona-registro{grid-area:registro}
+  .zona-campos{grid-area:campos}
+  .zona-resultado{grid-area:resultado}
+  .zona-relojes{grid-area:relojes}
+  .zona-campos .campo:first-child label{margin-top:0}
+  @media (min-width:900px){
+    .columnas{grid-template-columns:minmax(320px,380px) 1fr;grid-template-rows:auto 1fr auto auto;align-items:start;
+              grid-template-areas:"campos resultado" "relojes resultado" "plan plan" "registro registro"}
+    .zona-plan,.zona-registro{align-self:stretch}
+  }
+  h1{font-size:24px;margin:0 0 16px}
+  h2{font-size:16px;margin:18px 0 6px}
+  label{display:block;margin:12px 0 6px;font-weight:bold}
+  select,input{width:100%;box-sizing:border-box;padding:10px;font-size:16px;border:1px solid #ccc;border-radius:8px;background:#fff}
+  button{padding:10px 14px;font-size:15px;background:#1a73e8;color:#fff;border:0;border-radius:8px;cursor:pointer}
+  button.secundario{background:#e8eaed;color:#202124}
+  button:disabled{opacity:.5;cursor:default}
+  .campo[hidden]{display:none}
+  .resultado{padding:16px;border-radius:10px;background:#eef6ff}
+  .resultado p{margin:8px 0 0}
+  .resultado ol{margin:6px 0 0;padding-left:20px}
+  .resultado li{margin:4px 0}
+  .grande{font-size:20px}
+  .alerta{margin-top:12px;padding:12px;border-radius:8px;background:#fff4e5;border-left:4px solid #e8710a;font-size:14px}
+  .ok{margin-top:12px;padding:12px;border-radius:8px;background:#e6f4ea;border-left:4px solid #188038;font-size:14px}
+  .error{padding:14px;border-radius:10px;background:#fce8e6;border-left:4px solid #c5221f}
+  .nota{font-size:13px;color:#555}
+  .aviso{margin-top:10px;font-size:13px;color:#555}
+  .relojes-cabecera{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
+  .relojes-cabecera h2{margin:0}
+  .reloj-tarjeta{margin-top:12px;padding:12px 14px;border-radius:10px;background:#f1f3f4;border-left:4px solid #1a73e8}
+  .reloj-tarjeta.pausa{border-left-color:#9aa0a6}
+  .reloj-tarjeta.fin{background:#fce8e6;border-left-color:#c5221f}
+  .reloj-nombre{font-size:13px;font-weight:bold}
+  .reloj{font-size:30px;font-weight:bold;font-variant-numeric:tabular-nums;margin:2px 0}
+  .reloj-tarjeta.fin .reloj{color:#c5221f}
+  .reloj-estado{font-size:13px;color:#555;margin-bottom:8px}
+  .botones{display:flex;gap:8px;flex-wrap:wrap}
+  .botones button{padding:7px 12px;font-size:14px}
+  .acciones{margin-top:16px}
+  .fila-acciones{display:flex;gap:8px;flex-wrap:wrap;margin-top:16px}
+  .interruptor{display:flex;align-items:center;gap:8px;margin-top:16px}
+  .interruptor input{width:auto;margin:0}
+  .estimacion{padding:16px;border-radius:10px;background:#f3e8fd;border-left:4px solid #8430ce}
+  .estimacion label:first-of-type{margin-top:10px}
+  .comparacion{margin-bottom:14px}
+  .tarde{color:#c5221f;font-weight:bold}
+  .tabla-caja{overflow-x:auto;margin-top:10px}
+  table{width:100%;border-collapse:collapse;font-size:14px}
+  th,td{text-align:left;padding:7px 8px;border-bottom:1px solid #e0e0e0;vertical-align:top}
+  th{font-size:13px;color:#555}
+  td button{padding:5px 9px;font-size:13px;margin:0 4px 4px 0}
+  .panel-cabecera{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
+  .panel-cabecera h2{margin:0}
+  dialog{border:0;border-radius:14px;padding:24px;max-width:420px;width:calc(100% - 80px);box-shadow:0 8px 30px rgba(0,0,0,.3)}
+  dialog::backdrop{background:rgba(0,0,0,.4)}
+  dialog h2{margin-top:0}
+  #etiquetas{display:none}
+  .etiqueta{display:inline-block;box-sizing:border-box;width:90mm;min-height:50mm;padding:4mm;margin:0 3mm 3mm 0;border:1px solid #000;font-size:11pt;line-height:1.35;vertical-align:top;break-inside:avoid}
+  .etiqueta .et-producto{font-size:15pt;font-weight:bold}
+  .etiqueta .et-caducidad{font-size:13pt;font-weight:bold;margin:1mm 0}
+  .solo-impresion{display:none}
+  @media print{
+    body{background:#fff;padding:0}
+    .card{box-shadow:none;padding:0}
+    .columnas{display:block}
+    .no-imprimir{display:none !important}
+    .solo-impresion{display:block}
+    body.modo-etiqueta .pagina{display:none}
+    body.modo-etiqueta #etiquetas{display:block}
+    .resultado,.alerta,.ok{background:#fff;border:1px solid #999}
+    .ficha-datos{margin-top:18px;font-size:14px;line-height:2.2}
+  }
+</style>
+</head>
+<body>
+
+<div class="pagina">
+  <h1>Calculadora sous vide</h1>
+
+  <div class="columnas">
+
+    <div class="card zona-campos no-imprimir">
+      <div class="campo">
+        <label for="producto">Producto</label>
+        <select id="producto">
+          <optgroup label="Pescado">
+            <option value="dorada">Lomo de dorada</option>
+            <option value="corvina">Suprema de corvina</option>
+            <option value="merluza">Lomo de merluza</option>
+            <option value="salmon">Lomo de salmón</option>
+          </optgroup>
+          <optgroup label="Carne">
+            <option value="cerdo">Lomo de cerdo</option>
+            <option value="ternera">Lomo o solomillo de ternera</option>
+            <option value="cordero">Lomo de cordero</option>
+          </optgroup>
+          <optgroup label="Ave">
+            <option value="pollo">Pechuga de pollo</option>
+            <option value="pavo">Pechuga de pavo</option>
+            <option value="pato">Magret de pato</option>
+          </optgroup>
+          <optgroup label="Huevo">
+            <option value="huevo">Huevo a baja temperatura</option>
+            <option value="huevoPast">Huevo pasteurizado en cáscara</option>
+          </optgroup>
+        </select>
+      </div>
+
+      <div class="campo" id="campo-forma">
+        <label for="forma">Forma de la pieza</label>
+        <select id="forma">
+          <option value="plana">Plana (filete, suprema, pechuga)</option>
+          <option value="cilindrica">Cilíndrica (lomo entero, rulo)</option>
+        </select>
+      </div>
+
+      <div class="campo" id="campo-grosor">
+        <label for="grosor">Grosor o diámetro en la parte más gruesa (cm)</label>
+        <input id="grosor" type="number" step="0.1" min="0.5" max="7" value="2.5" inputmode="decimal">
+      </div>
+
+      <div class="campo" id="campo-punto">
+        <label for="punto">Punto deseado</label>
+        <select id="punto"></select>
+      </div>
+
+      <div class="campo" id="campo-inicial">
+        <label for="inicial">Temperatura inicial</label>
+        <select id="inicial">
+          <option value="nevera">Nevera</option>
+          <option value="ambiente">Temperatura ambiente</option>
+          <option value="congelado">Congelado</option>
+        </select>
+      </div>
+
+      <div class="campo">
+        <label for="objetivo">Objetivo</label>
+        <select id="objetivo">
+          <option value="inmediato">Servicio inmediato</option>
+          <option value="conservar">Cocción-enfriado (pasteurizar y conservar)</option>
+        </select>
+      </div>
+
+      <div class="campo">
+        <label for="servicio">Hora del servicio (opcional)</label>
+        <input id="servicio" type="time">
+      </div>
+
+      <label class="interruptor" for="modo-alumno">
+        <input type="checkbox" id="modo-alumno"> Modo alumnado: estimar antes de ver el resultado
+      </label>
+    </div>
+
+    <div class="card zona-resultado">
+      <div class="estimacion no-imprimir" id="estimacion" hidden>
+        <strong>Antes de ver el resultado, haz tu estimación</strong>
+        <label for="est-temp">Temperatura del baño (°C)</label>
+        <input id="est-temp" type="number" step="0.5" inputmode="decimal">
+        <label for="est-tiempo">Tiempo en el baño (minutos)</label>
+        <input id="est-tiempo" type="number" step="5" inputmode="numeric">
+        <label for="est-past">¿Queda pasteurizado con ese tiempo?</label>
+        <select id="est-past">
+          <option value="">No lo sé</option>
+          <option value="si">Sí</option>
+          <option value="no">No</option>
+        </select>
+        <div class="fila-acciones"><button type="button" id="btn-comprobar">Comprobar</button></div>
+      </div>
+      <div class="comparacion no-imprimir" id="comparacion" aria-live="polite"></div>
+      <div id="salida" aria-live="polite"></div>
+
+      <div class="solo-impresion ficha-datos">
+        Fecha de elaboración: ______________ &nbsp; Lote: ______________<br>
+        Elaborado por: ____________________________ &nbsp; Hora de entrada al baño: ________<br>
+        Temperatura medida en el centro: ________ °C &nbsp; Fecha de caducidad: ______________
+      </div>
+
+      <div class="fila-acciones no-imprimir">
+        <button type="button" id="btn-registrar">Registrar elaboración</button>
+        <button type="button" id="btn-plan" class="secundario">Añadir al plan de servicio</button>
+        <button type="button" id="btn-imprimir" class="secundario">Imprimir ficha</button>
+      </div>
+
+      <p class="aviso">Tiempos orientativos para piezas envasadas al vacío en una sola capa, según las tablas de Douglas Baldwin (<em>A Practical Guide to Sous Vide Cooking</em>). Verifica siempre con sonda en el centro.</p>
+    </div>
+
+    <div class="card zona-relojes no-imprimir">
+      <div class="relojes-cabecera">
+        <h2>Temporizadores</h2>
+        <button type="button" id="btn-anadir">Añadir con este tiempo</button>
+      </div>
+      <p class="nota" id="relojes-vacio">Ninguno en marcha. Cada bolsa que metas en el baño puede tener el suyo.</p>
+      <div id="relojes"></div>
+    </div>
+
+    <div class="card zona-plan no-imprimir">
+      <div class="panel-cabecera">
+        <h2>Plan de servicio</h2>
+        <button type="button" id="btn-vaciar-plan" class="secundario">Vaciar plan</button>
+      </div>
+      <p class="nota" id="plan-vacio">Vacío. Indica la hora del servicio, calcula cada pieza y pulsa «Añadir al plan de servicio»: verás a qué hora hay que meter cada una.</p>
+      <div class="tabla-caja" id="plan-caja" hidden>
+        <table>
+          <thead><tr><th>Entrada al baño</th><th>Pieza</th><th>Baño</th><th>Tiempo</th><th>Servicio</th><th>Estado</th><th></th></tr></thead>
+          <tbody id="plan-cuerpo"></tbody>
+        </table>
+        <p class="nota">Las piezas con distinta temperatura necesitan baños distintos. El tiempo de marcado no está incluido.</p>
+      </div>
+    </div>
+
+    <div class="card zona-registro no-imprimir">
+      <div class="panel-cabecera">
+        <h2>Registro de elaboraciones</h2>
+        <button type="button" id="btn-exportar" class="secundario">Exportar a hoja de cálculo</button>
+      </div>
+      <p class="nota" id="registro-vacio">Sin elaboraciones registradas. El registro se guarda en este navegador y en este dispositivo: expórtalo con regularidad.</p>
+      <div class="tabla-caja" id="registro-caja" hidden>
+        <table>
+          <thead><tr><th>Fecha</th><th>Lote</th><th>Pieza</th><th>Cocción</th><th>Pasteurizado</th><th>Conservación</th><th>Caducidad</th><th>Elaborado por</th><th>Bolsas</th><th></th></tr></thead>
+          <tbody id="registro-cuerpo"></tbody>
+        </table>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+<dialog id="dlg-registro">
+  <h2>Registrar elaboración</h2>
+  <p class="nota" id="dlg-resumen"></p>
+  <label for="reg-lote">Lote</label>
+  <input id="reg-lote" type="text" maxlength="30">
+  <label for="reg-responsable">Elaborado por</label>
+  <input id="reg-responsable" type="text" maxlength="60">
+  <label for="reg-bolsas">Número de bolsas (una etiqueta por bolsa)</label>
+  <input id="reg-bolsas" type="number" min="1" max="60" step="1" value="1">
+  <div id="reg-conservacion">
+    <label for="reg-frio">Temperatura de conservación</label>
+    <select id="reg-frio">
+      <option value="3.3">3,3 °C o menos (máximo 30 días)</option>
+      <option value="5">5 °C o menos (máximo 9 días)</option>
+    </select>
+    <label for="reg-dias">Días de vida útil</label>
+    <input id="reg-dias" type="number" min="1" step="1">
+    <p class="nota">Máximos según Baldwin. Pon el límite de tu APPCC si es más estricto.</p>
+  </div>
+  <p class="error" id="reg-error" role="alert" hidden></p>
+  <div class="fila-acciones">
+    <button type="button" id="reg-guardar">Guardar</button>
+    <button type="button" id="reg-guardar-imprimir" class="secundario">Guardar e imprimir etiquetas</button>
+    <button type="button" id="reg-cancelar" class="secundario">Cancelar</button>
+  </div>
+</dialog>
+
+<div id="etiquetas"></div>
+
+<script>
+// ---------------------------------------------------------------------------
+// Tablas de Douglas Baldwin, "A Practical Guide to Sous Vide Cooking".
+// Minutos por grosor; la primera fila es 5 mm y cada fila suma 5 mm.
+// ---------------------------------------------------------------------------
+const CALENTAR = { // hasta 0,5 °C menos que el baño
+  plana: {       // 5-65 mm
+    nevera:    [5,19,35,50,75,90,120,150,180,210,240,285,330],                         // Tabla 2.2
+    congelado: [7,30,50,75,105,135,180,210,270,315,375,435,495]                        // Tabla 2.3
+  },
+  cilindrica: {  // 5-95 mm
+    nevera:    [5,11,18,30,40,50,60,75,90,120,135,150,180,210,225,255,285,315,360],    // Tabla 2.2
+    congelado: [7,17,30,40,55,75,90,120,150,165,195,240,270,300,345,390,435,480,525]   // Tabla 2.3
+  }
+};
+const ENFRIAR = { // Tabla 1.1: hasta 5 °C en agua con al menos la mitad de hielo
+  plana:      [5,14,25,35,50,75,90,105,135,165,195,225,255,285,330],                              // 5-75 mm
+  cilindrica: [3,8,14,20,30,40,50,60,75,90,105,120,135,165,180,210,225,255,285,300,330,360]      // 5-110 mm
+};
+const PASTEURIZAR = { // tiempo total en el baño partiendo de 5 °C, 5-70 mm
+  pescadoMagro: {56:[105,120,120,135,150,180,195,225,240,270,300,330,360,405]},   // Tabla 3.1
+  pescadoGraso: {56:[180,180,195,210,225,240,255,285,315,345,375,405,435,480]},   // Tabla 3.1
+  carne: {                                                                         // Tabla 5.1
+    55:[120,120,135,150,165,180,195,210,240,270,300,315,360,390],
+    56:[75,90,105,120,135,150,165,180,195,225,255,285,315,345],
+    57:[60,75,90,105,120,120,135,150,180,195,225,255,285,315],
+    58:[45,55,75,90,105,120,120,135,165,180,210,225,255,285],
+    60:[30,40,55,75,90,90,105,120,135,150,180,195,225,240]
+  },
+  ave: {                                                                           // Tabla 4.1
+    57:[135,135,150,165,180,195,225,240,270,285,315,345,375,420],
+    60:[45,55,75,75,90,120,135,150,180,195,225,255,270,300],
+    63:[18,30,40,50,75,90,105,120,135,150,180,195,225,255],
+    65:[13,20,30,40,55,75,90,105,120,135,165,180,195,225]
+  }
+};
+const GROSOR_MIN = 0.5;
+const GROSOR_MAX = {plana: 6.5, cilindrica: 7};
+
+const PUNTOS_GENERICOS = {tierno:"Tierno / jugoso", estandar:"Al punto", firme:"Más firme"};
+const TEXTO_INICIAL = {nevera:"Nevera", ambiente:"Temperatura ambiente", congelado:"Congelado"};
+const TEXTO_FORMA = {plana:"pieza plana", cilindrica:"pieza cilíndrica"};
+const MARCADO_PESCADO = "Sacar de la bolsa, secar y marcar por el lado de la piel 30–60 s en plancha muy caliente.";
+const MARCADO_CARNE = "Sacar de la bolsa, secar muy bien y marcar 30–60 s por cara en sartén o plancha muy caliente.";
+
+// Todos los productos y sus datos están en esta tabla.
+const datos = {
+  dorada:  {nombre:"Lomo de dorada",     tipo:"pescadoGraso", pescado:true, puntos:{tierno:52, estandar:54, firme:56}, marcado:MARCADO_PESCADO},
+  corvina: {nombre:"Suprema de corvina", tipo:"pescadoMagro", pescado:true, puntos:{tierno:52, estandar:54, firme:56}, marcado:MARCADO_PESCADO},
+  merluza: {nombre:"Lomo de merluza",    tipo:"pescadoMagro", pescado:true, puntos:{tierno:52, estandar:54, firme:56}, marcado:MARCADO_PESCADO},
+  salmon:  {nombre:"Lomo de salmón",     tipo:"pescadoGraso", pescado:true, puntos:{tierno:52, estandar:54, firme:56}, marcado:MARCADO_PESCADO},
+  cerdo:   {nombre:"Lomo de cerdo",      tipo:"carne", puntos:{tierno:56, estandar:58, firme:60}, marcado:MARCADO_CARNE},
+  ternera: {nombre:"Lomo o solomillo de ternera", tipo:"carne", puntos:{tierno:55, estandar:57, firme:60},
+            textoPuntos:{tierno:"Poco hecho (rosado)", estandar:"Al punto", firme:"Hecho"}, marcado:MARCADO_CARNE},
+  cordero: {nombre:"Lomo de cordero", tipo:"carne", puntos:{tierno:55, estandar:57, firme:60},
+            textoPuntos:{tierno:"Poco hecho (rosado)", estandar:"Al punto", firme:"Hecho"}, marcado:MARCADO_CARNE},
+  pollo:   {nombre:"Pechuga de pollo",   tipo:"ave", siemprePasteurizar:true, puntos:{tierno:60, estandar:63, firme:65},
+            textoPuntos:{tierno:"Muy jugoso", estandar:"Al punto", firme:"Más firme"}, marcado:MARCADO_CARNE},
+  pavo:    {nombre:"Pechuga de pavo",    tipo:"ave", siemprePasteurizar:true, puntos:{tierno:60, estandar:63, firme:65},
+            textoPuntos:{tierno:"Muy jugoso", estandar:"Al punto", firme:"Más firme"}, marcado:MARCADO_CARNE},
+  pato:    {nombre:"Magret de pato",     tipo:"ave", siemprePasteurizar:true, puntos:{tierno:57, estandar:60, firme:63},
+            textoPuntos:{tierno:"Rosado", estandar:"Al punto", firme:"Más hecho"},
+            marcado:"Sacar de la bolsa, secar muy bien y marcar por el lado de la piel hasta que quede crujiente; 30 s por el otro lado."},
+  // Productos de tiempo fijo (no dependen del grosor)
+  huevo: {nombre:"Huevo a baja temperatura", fijo:true, temperatura:64.5, tiempo:45, tiempoHasta:60, conservable:false,
+          pasos:["Cascar con cuidado sobre un cuenco y servir de inmediato."],
+          notas:["Huevo entero con cáscara, directo al baño sin envasar. Entre 45 min y 1 h según la textura deseada."]},
+  huevoPast: {nombre:"Huevo pasteurizado en cáscara", fijo:true, temperatura:57, tiempo:75, alMenos:true, conservable:true,
+          pasos:["Enfriar en agua con hielo y conservar en refrigeración.", "Usar como huevo crudo pasteurizado (mayonesas, mousses, tiramisú)."],
+          notas:["Huevo entero con cáscara, directo al baño sin envasar. La clara queda algo más lechosa que en crudo."]}
+};
+
+// --- Cálculo ---------------------------------------------------------------
+// Interpola en una tabla con filas cada 5 mm (la primera fila es 5 mm).
+function interpolar(tabla, mm){
+  const pos = mm / 5 - 1;
+  const i = Math.max(0, Math.min(Math.floor(pos), tabla.length - 2));
+  return tabla[i] + (tabla[i + 1] - tabla[i]) * (pos - i);
+}
+// Redondea hacia arriba a múltiplos de 5 min.
+function redondear(min){ return Math.ceil(min / 5 - 1e-9) * 5; }
+function formato(min){
+  const h = Math.floor(min / 60), m = min % 60;
+  if(h === 0) return `${m} min`;
+  return m === 0 ? `${h} h` : `${h} h ${m} min`;
+}
+function conComa(n){ return String(n).replace(".", ","); }
+function textoPunto(d, punto){ return (d.textoPuntos || PUNTOS_GENERICOS)[punto]; }
+
+const PASOS_CONSERVAR_FINAL = [
+  "Etiquetar con producto, fecha de elaboración y lote.",
+  "Conservar en refrigeración: a 3,3 °C o menos, menos de 31 días; a 5 °C o menos, menos de 10 días. Aplica el límite de tu APPCC si es más estricto.",
+  "Para servir: regenerar en el baño a la temperatura de cocción o algo menos, y terminar como en servicio inmediato."
+];
+
+// Devuelve {error} o un objeto con todo lo necesario para mostrar el resultado.
+function calcularDatos(e){
+  const d = datos[e.producto];
+  const conservar = e.objetivo === "conservar";
+
+  if(d.fijo){
+    if(conservar && !d.conservable){
+      return {error:`${d.nombre}: no está pensado para conservar. Elige «Servicio inmediato».`};
+    }
+    const tiempo = d.conPunto ? d.tiempos[e.punto] : d.tiempo;
+    let pasos;
+    if(conservar && d.pasosInmediato){
+      pasos = ["Enfriar en la misma bolsa en agua con al menos la mitad de hielo hasta que esté fría en el centro, o en abatidor."].concat(PASOS_CONSERVAR_FINAL);
+    } else {
+      pasos = d.pasosInmediato || d.pasos;
+    }
+    return {
+      d, temperatura: d.temperatura, tiempo, tiempoHasta: d.tiempoHasta || null,
+      etiquetaTiempo: d.alMenos ? "Tiempo en el baño (como mínimo)" : "Tiempo en el baño",
+      resumen: d.nombre + (d.conPunto ? ` · ${textoPunto(d, e.punto)}` : ""),
+      avisos: [], notas: d.notas || [], pasos,
+      pasteurizado: d.alMenos ? true : null, conservar, caducable: false
+    };
+  }
+
+  const grosor = e.grosor;
+  const max = GROSOR_MAX[e.forma];
+  if(!grosor || grosor < GROSOR_MIN || grosor > max){
+    return {error:`Introduce un grosor entre ${conComa(GROSOR_MIN)} y ${conComa(max)} cm. Las tablas de referencia no cubren otras medidas para una ${TEXTO_FORMA[e.forma]}.`};
+  }
+
+  const mm = grosor * 10;
+  const temperatura = d.puntos[e.punto];
+  const congelado = e.inicial === "congelado";
+  const calentarNevera = interpolar(CALENTAR[e.forma].nevera, mm);
+  const calentar = congelado ? interpolar(CALENTAR[e.forma].congelado, mm) : calentarNevera;
+  const tablaPast = PASTEURIZAR[d.tipo][temperatura];
+  const past = tablaPast ? interpolar(tablaPast, mm) + (congelado ? calentar - calentarNevera : 0) : null;
+  const tCalentar = redondear(calentar);
+  const tPast = past === null ? null : redondear(past);
+  const tPasteurizado = tPast === null ? null : Math.max(tCalentar, tPast);
+
+  const avisos = [], notas = [];
+  let tiempo, etiquetaTiempo, pasteurizado;
+
+  if(conservar){
+    if(tPast === null){
+      const alternativa = Object.keys(d.puntos).find(p => PASTEURIZAR[d.tipo][d.puntos[p]]);
+      return {error:`A ${conComa(temperatura)} °C no se pasteuriza, así que no sirve para cocción-enfriado. Elige el punto «${textoPunto(d, alternativa)}» (${d.puntos[alternativa]} °C) o «Servicio inmediato».`};
+    }
+    tiempo = tPasteurizado; pasteurizado = true;
+    etiquetaTiempo = "Tiempo en el baño (incluye la pasteurización)";
+  } else if(d.siemprePasteurizar){
+    tiempo = tPasteurizado; pasteurizado = true;
+    etiquetaTiempo = "Tiempo en el baño (incluye la pasteurización)";
+    avisos.push({tipo:"ok", html:`<strong>Pasteurizado:</strong> las aves se pasteurizan siempre, así que el tiempo ya lo incluye.`});
+  } else {
+    tiempo = tCalentar;
+    etiquetaTiempo = "Tiempo mínimo, hasta que el centro alcanza la temperatura";
+    if(tPast === null){
+      pasteurizado = false;
+      avisos.push({tipo:"alerta", html:`<strong>Sin pasteurizar:</strong> a ${conComa(temperatura)} °C no se alcanza la pasteurización (las tablas empiezan en 55 °C). No ofrecer a embarazadas, niños pequeños, personas mayores o inmunodeprimidas.`});
+    } else if(tPast <= tCalentar){
+      pasteurizado = true;
+      avisos.push({tipo:"ok", html:`<strong>Pasteurizado:</strong> a esta temperatura y grosor, al cumplir el tiempo mínimo el producto ya queda pasteurizado.`});
+    } else {
+      pasteurizado = false;
+      avisos.push({tipo:"alerta", html:`<strong>Cocinado pero sin pasteurizar:</strong> para pasteurizar hay que mantenerlo en el baño <strong>${formato(tPast)}</strong> en total. Con solo el tiempo mínimo, no ofrecer a población de riesgo.`});
+    }
+  }
+
+  if(d.pescado){
+    avisos.push({tipo:"alerta", html:`<strong>Anisakis:</strong> esta cocción no lo elimina (hacen falta 60 °C en el centro durante al menos 1 minuto). El pescado debe haberse congelado antes a −20 °C o menos durante al menos 24 h (RD 1420/2006), salvo pescado de acuicultura con garantía del proveedor.`});
+  }
+  if(e.inicial === "ambiente"){
+    notas.push("Se usa el tiempo desde nevera: no se descuenta tiempo por atemperar el producto.");
+  }
+  if(congelado && pasteurizado){
+    notas.push("Pasteurización desde congelado: valor aproximado (tiempo de tabla desde nevera más el extra por partir de congelado).");
+  }
+  if(e.forma === "cilindrica" && tPast !== null){
+    notas.push("La forma cilíndrica acorta el calentamiento; la pasteurización se calcula con la tabla por grosor, sin descuento por forma.");
+  }
+
+  let pasos;
+  if(conservar){
+    const enfriar = formato(redondear(interpolar(ENFRIAR[e.forma], mm)));
+    pasos = [`Abatir en la misma bolsa: baño de agua con al menos la mitad de hielo durante unos <strong>${enfriar}</strong> (hasta 5 °C en el centro), o abatidor.`].concat(PASOS_CONSERVAR_FINAL);
+  } else {
+    pasos = [d.marcado, pasteurizado
+      ? "Si no se sirve al momento, mantener a 54,4 °C o más hasta el servicio."
+      : "Servir de inmediato: sin pasteurizar no debe pasar más de 4 h en total entre 5 y 54,4 °C. No conservar ni regenerar."];
+  }
+
+  return {
+    d, temperatura, tiempo, tiempoHasta: null, etiquetaTiempo,
+    resumen: `${d.nombre} · ${conComa(grosor)} cm, ${TEXTO_FORMA[e.forma]} · ${textoPunto(d, e.punto)} · ${TEXTO_INICIAL[e.inicial]}`,
+    avisos, notas, pasos, pasteurizado, conservar, caducable: conservar
+  };
+}
+
+// --- Página ----------------------------------------------------------------
+let ultimo = null;        // último resultado válido
+let oculto = false;       // resultado tapado por el modo alumnado
+let alumno = false, revelado = false;
+let relojes = [];         // temporizadores: {id, etiqueta, fin, restante, avisado}
+let plan = [];            // plan de servicio: {id, resumen, temperatura, tiempo, servicio}
+let registro = [];        // elaboraciones registradas
+const $ = id => document.getElementById(id);
+const DIAS_MAX = {"3.3": 30, "5": 9};   // Baldwin: menos de 31 días a 3,3 °C; menos de 10 a 5 °C
+
+function esc(t){
+  return String(t).replace(/[&<>"']/g, c => ({"&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;"}[c]));
+}
+function leer(clave, defecto){
+  try{ const v = JSON.parse(localStorage.getItem(clave)); return v === null ? defecto : v; }catch(err){ return defecto; }
+}
+function guardar(clave, valor){
+  try{ localStorage.setItem(clave, JSON.stringify(valor)); }catch(err){}
+}
+const dos = n => String(n).padStart(2, "0");
+function horaTexto(fecha){ return `${dos(fecha.getHours())}:${dos(fecha.getMinutes())}`; }
+function fechaTexto(fecha){ return `${dos(fecha.getDate())}/${dos(fecha.getMonth() + 1)}/${fecha.getFullYear()}`; }
+function esOtroDia(ms){ return new Date(ms).toDateString() !== new Date().toDateString(); }
+function nuevoId(){ return String(Date.now()) + Math.floor(Math.random() * 1000); }
+
+function leerEntradas(){
+  return {
+    producto: $("producto").value,
+    forma: $("forma").value,
+    grosor: parseFloat(String($("grosor").value).replace(",", ".")),
+    punto: $("punto").value,
+    inicial: $("inicial").value,
+    objetivo: $("objetivo").value
+  };
+}
+
+function ajustarCampos(){
+  const d = datos[$("producto").value];
+  $("campo-forma").hidden = !!d.fijo;
+  $("campo-grosor").hidden = !!d.fijo;
+  $("campo-inicial").hidden = !!d.fijo;
+  $("campo-punto").hidden = !!d.fijo && !d.conPunto;
+
+  const sel = $("punto"), anterior = sel.value || "estandar";
+  const textos = d.textoPuntos || PUNTOS_GENERICOS;
+  sel.innerHTML = "";
+  ["tierno", "estandar", "firme"].forEach(p => {
+    const o = document.createElement("option");
+    // En modo alumnado no se muestran los grados: son parte de la respuesta.
+    const grados = d.puntos && !alumno ? ` (${conComa(d.puntos[p])} °C)` : "";
+    o.value = p; o.textContent = textos[p] + grados;
+    sel.appendChild(o);
+  });
+  sel.value = anterior;
+  $("grosor").max = GROSOR_MAX[$("forma").value];
+}
+
+// Hora del servicio como instante: hoy, o mañana si esa hora ya ha pasado.
+function servicioMs(){
+  const v = $("servicio").value;
+  if(!v) return null;
+  const [h, m] = v.split(":").map(Number);
+  const d = new Date();
+  d.setHours(h, m, 0, 0);
+  if(d.getTime() < Date.now()) d.setDate(d.getDate() + 1);
+  return d.getTime();
+}
+function pintarServicio(){
+  const linea = $("linea-servicio");
+  if(!linea) return;
+  const s = servicioMs();
+  if(!s || !ultimo){ linea.hidden = true; return; }
+  linea.hidden = false;
+  const entrada = s - ultimo.tiempo * 60000;
+  const dia = esOtroDia(s) ? " de mañana" : "";
+  if(entrada < Date.now()){
+    const retraso = Math.ceil((Date.now() - entrada) / 60000);
+    linea.className = "no-imprimir tarde";
+    linea.textContent = `Para servir a las ${horaTexto(new Date(s))}${dia} ya vas tarde: tendría que estar en el baño desde las ${horaTexto(new Date(entrada))} (hace ${formato(retraso)}).`;
+  } else {
+    linea.className = "no-imprimir";
+    linea.innerHTML = `Para servir a las <strong>${horaTexto(new Date(s))}</strong>${dia}, mételo en el baño a las <strong>${horaTexto(new Date(entrada))}</strong>.`;
+  }
+}
+
+function actualizarAcciones(){
+  const disponible = !!ultimo && !oculto;
+  $("btn-anadir").disabled = !disponible;
+  $("btn-registrar").disabled = !disponible;
+  $("btn-imprimir").disabled = !disponible;
+  $("btn-plan").disabled = !disponible || !servicioMs();
+  $("btn-plan").title = servicioMs() ? "" : "Indica primero la hora del servicio";
+}
+
+function mostrar(){
+  const r = calcularDatos(leerEntradas());
+  const salida = $("salida");
+  ultimo = r.error ? null : r;
+  oculto = alumno && !revelado && !r.error;
+  $("estimacion").hidden = !oculto;
+  salida.hidden = oculto;
+  if(r.error){
+    salida.innerHTML = `<div class="error" role="alert">${r.error}</div>`;
+  } else if(oculto){
+    salida.innerHTML = "";
+  } else {
+    const tiempoTexto = r.tiempoHasta ? `${formato(r.tiempo)} a ${formato(r.tiempoHasta)}` : formato(r.tiempo);
+    const fin = new Date(Date.now() + r.tiempo * 60000);
+    let html = `<div class="resultado">
+      <strong>${r.resumen}</strong>
+      <p class="grande">Temperatura del baño: <strong>${conComa(r.temperatura)} °C</strong></p>
+      <p class="grande">${r.etiquetaTiempo}: <strong>${tiempoTexto}</strong></p>
+      <p class="no-imprimir">Si empiezas ahora, estará listo a las <strong id="hora-fin">${horaTexto(fin)}</strong>.</p>
+      <p class="no-imprimir" id="linea-servicio" hidden></p>`;
+    r.notas.forEach(n => { html += `<p class="nota">${n}</p>`; });
+    r.avisos.forEach(a => { html += `<div class="${a.tipo}">${a.html}</div>`; });
+    html += `<h2>Después del baño</h2><ol>${r.pasos.map(p => `<li>${p}</li>`).join("")}</ol></div>`;
+    salida.innerHTML = html;
+    pintarServicio();
+  }
+  actualizarAcciones();
+}
+// Al cambiar cualquier dato de la pieza, el modo alumnado vuelve a tapar el resultado.
+function cambio(){
+  revelado = false;
+  $("comparacion").innerHTML = "";
+  mostrar();
+}
+
+// --- Modo alumnado ---------------------------------------------------------
+function comprobar(){
+  const r = ultimo;
+  if(!r) return;
+  const t = parseFloat(String($("est-temp").value).replace(",", "."));
+  const m = parseFloat(String($("est-tiempo").value).replace(",", "."));
+  if(isNaN(t) || isNaN(m) || m <= 0){
+    $("comparacion").innerHTML = `<div class="error" role="alert">Escribe tu temperatura y tu tiempo antes de comprobar.</div>`;
+    return;
+  }
+  const okT = Math.abs(t - r.temperatura) <= 1;
+  const min = r.tiempo * 0.85, max = (r.tiempoHasta || r.tiempo) * 1.15;
+  const okM = m >= min && m <= max;
+  const difT = conComa(Math.round(Math.abs(t - r.temperatura) * 10) / 10);
+  const difM = formato(Math.round(m < min ? r.tiempo - m : m - (r.tiempoHasta || r.tiempo)));
+  const tiempoReal = r.tiempoHasta ? `${formato(r.tiempo)} a ${formato(r.tiempoHasta)}` : formato(r.tiempo);
+  let filas = `
+    <tr><td>Temperatura del baño</td><td>${conComa(t)} °C</td><td>${conComa(r.temperatura)} °C</td>
+        <td>${okT ? "✓ Correcto (margen de 1 °C)" : `${t > r.temperatura ? "Alta" : "Baja"}: ${difT} °C de diferencia`}</td></tr>
+    <tr><td>Tiempo en el baño</td><td>${formato(Math.round(m))}</td><td>${tiempoReal}</td>
+        <td>${okM ? "✓ Correcto (margen del 15 %)" : `${m < min ? "Corto" : "Largo"}: ${difM} de diferencia`}</td></tr>`;
+  const resp = $("est-past").value;
+  if(resp && r.pasteurizado !== null){
+    const okP = (resp === "si") === r.pasteurizado;
+    filas += `<tr><td>¿Pasteurizado?</td><td>${resp === "si" ? "Sí" : "No"}</td><td>${r.pasteurizado ? "Sí" : "No"}</td><td>${okP ? "✓ Correcto" : "Revisa el aviso de pasteurización"}</td></tr>`;
+  }
+  $("comparacion").innerHTML = `<div class="tabla-caja"><table>
+    <thead><tr><th></th><th>Tu estimación</th><th>Calculado</th><th>Valoración</th></tr></thead>
+    <tbody>${filas}</tbody></table></div>`;
+  revelado = true;
+  mostrar();
+}
+
+// --- Temporizadores (varios a la vez) --------------------------------------
+function relojTexto(ms){
+  const s = Math.max(0, Math.ceil(ms / 1000));
+  const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), seg = s % 60;
+  return h > 0 ? `${h}:${dos(m)}:${dos(seg)}` : `${dos(m)}:${dos(seg)}`;
+}
+function pitido(){
+  try{
+    const ctx = new (window.AudioContext || window.webkitAudioContext)();
+    [0, 0.4, 0.8].forEach(t => {
+      const o = ctx.createOscillator(), g = ctx.createGain();
+      o.frequency.value = 880; o.connect(g); g.connect(ctx.destination);
+      g.gain.setValueAtTime(0.3, ctx.currentTime + t);
+      o.start(ctx.currentTime + t); o.stop(ctx.currentTime + t + 0.25);
+    });
+  }catch(err){}
+}
+
+// Crea las tarjetas; solo se llama al añadir o quitar un temporizador.
+function construirRelojes(){
+  const caja = $("relojes");
+  caja.innerHTML = "";
+  relojes.forEach(r => {
+    const t = document.createElement("div");
+    t.className = "reloj-tarjeta"; t.dataset.id = r.id;
+    t.innerHTML = `<div class="reloj-nombre"></div>
+      <div class="reloj" role="timer"></div>
+      <div class="reloj-estado"></div>
+      <div class="botones">
+        <button type="button" class="secundario" data-accion="pausa">Pausar</button>
+        <button type="button" class="secundario" data-accion="quitar">Quitar</button>
+      </div>`;
+    t.querySelector(".reloj-nombre").textContent = r.etiqueta;
+    caja.appendChild(t);
+  });
+  $("relojes-vacio").hidden = relojes.length > 0;
+  pintarRelojes();
+}
+
+// Actualiza los textos cada medio segundo sin reconstruir las tarjetas.
+function pintarRelojes(){
+  let cumplidos = 0, cambios = false;
+  relojes.forEach(r => {
+    const t = $("relojes").querySelector(`[data-id="${r.id}"]`);
+    if(!t) return;
+    const caja = t.querySelector(".reloj"), estado = t.querySelector(".reloj-estado");
+    const pausa = t.querySelector('[data-accion="pausa"]');
+    if(r.restante !== null){
+      t.className = "reloj-tarjeta pausa";
+      caja.textContent = relojTexto(r.restante);
+      estado.textContent = "En pausa";
+      pausa.textContent = "Reanudar"; pausa.disabled = false;
+    } else if(r.fin - Date.now() <= 0){
+      cumplidos++;
+      t.className = "reloj-tarjeta fin";
+      caja.textContent = "00:00";
+      estado.textContent = `¡Tiempo cumplido! Terminó a las ${horaTexto(new Date(r.fin))}`;
+      pausa.textContent = "Pausar"; pausa.disabled = true;
+      if(!r.avisado){ r.avisado = true; cambios = true; pitido(); }
+    } else {
+      t.className = "reloj-tarjeta";
+      caja.textContent = relojTexto(r.fin - Date.now());
+      estado.textContent = `Termina a las ${horaTexto(new Date(r.fin))}`;
+      pausa.textContent = "Pausar"; pausa.disabled = false;
+    }
+  });
+  if(cambios) guardar("sousvide-relojes", relojes);
+  document.title = (cumplidos ? `¡Tiempo! (${cumplidos}) · ` : "") + "Calculadora sous vide";
+}
+
+function anadirReloj(resumen, temperatura, minutos){
+  relojes.push({
+    id: nuevoId(),
+    etiqueta: `${resumen} · ${conComa(temperatura)} °C · ${formato(minutos)}`,
+    fin: Date.now() + minutos * 60000, restante: null, avisado: false
+  });
+  guardar("sousvide-relojes", relojes); construirRelojes();
+}
+function accionReloj(ev){
+  const boton = ev.target.closest("button[data-accion]");
+  if(!boton) return;
+  const id = boton.closest(".reloj-tarjeta").dataset.id;
+  const r = relojes.find(x => x.id === id);
+  if(!r) return;
+  if(boton.dataset.accion === "quitar"){
+    relojes = relojes.filter(x => x.id !== id);
+    guardar("sousvide-relojes", relojes); construirRelojes();
+    return;
+  }
+  if(r.restante !== null){ r.fin = Date.now() + r.restante; r.restante = null; }
+  else { r.restante = Math.max(0, r.fin - Date.now()); r.fin = null; }
+  guardar("sousvide-relojes", relojes); pintarRelojes();
+}
+
+// --- Plan de servicio (planificación hacia atrás) --------------------------
+function anadirPlan(){
+  const s = servicioMs();
+  if(!ultimo || oculto || !s) return;
+  plan.push({id: nuevoId(), resumen: ultimo.resumen, temperatura: ultimo.temperatura, tiempo: ultimo.tiempo, servicio: s});
+  guardar("sousvide-plan", plan); construirPlan();
+}
+function construirPlan(){
+  plan.sort((a, b) => (a.servicio - a.tiempo * 60000) - (b.servicio - b.tiempo * 60000));
+  $("plan-cuerpo").innerHTML = plan.map(x => {
+    const entrada = x.servicio - x.tiempo * 60000;
+    return `<tr data-id="${x.id}">
+      <td><strong>${horaTexto(new Date(entrada))}</strong>${esOtroDia(entrada) ? ` (${fechaTexto(new Date(entrada))})` : ""}</td>
+      <td>${esc(x.resumen)}</td><td>${conComa(x.temperatura)} °C</td><td>${formato(x.tiempo)}</td>
+      <td>${horaTexto(new Date(x.servicio))}${esOtroDia(x.servicio) ? ` (${fechaTexto(new Date(x.servicio))})` : ""}</td>
+      <td class="plan-estado"></td>
+      <td><button type="button" data-accion="reloj">Meter ahora</button><button type="button" class="secundario" data-accion="quitar">Quitar</button></td>
+    </tr>`;
+  }).join("");
+  $("plan-vacio").hidden = plan.length > 0;
+  $("plan-caja").hidden = plan.length === 0;
+  $("btn-vaciar-plan").disabled = plan.length === 0;
+  pintarPlan();
+}
+function pintarPlan(){
+  const ahora = Date.now();
+  plan.forEach(x => {
+    const fila = $("plan-cuerpo").querySelector(`[data-id="${x.id}"]`);
+    if(!fila) return;
+    const celda = fila.querySelector(".plan-estado");
+    const entrada = x.servicio - x.tiempo * 60000;
+    let texto, tarde = false;
+    if(ahora >= x.servicio){ texto = "Servicio pasado"; }
+    else if(ahora >= entrada){ texto = `Ya debe estar en el baño (hace ${formato(Math.ceil((ahora - entrada) / 60000))})`; tarde = true; }
+    else { texto = `Faltan ${formato(Math.ceil((entrada - ahora) / 60000))}`; }
+    if(celda.textContent !== texto) celda.textContent = texto;
+    celda.className = "plan-estado" + (tarde ? " tarde" : "");
+  });
+}
+function accionPlan(ev){
+  const boton = ev.target.closest("button[data-accion]");
+  if(!boton) return;
+  const id = boton.closest("tr").dataset.id;
+  const x = plan.find(y => y.id === id);
+  if(!x) return;
+  if(boton.dataset.accion === "reloj"){ anadirReloj(x.resumen, x.temperatura, x.tiempo); return; }
+  plan = plan.filter(y => y.id !== id);
+  guardar("sousvide-plan", plan); construirPlan();
+}
+
+// --- Registro de elaboraciones y etiquetas ---------------------------------
+function ajustarDias(){
+  const max = DIAS_MAX[$("reg-frio").value];
+  $("reg-dias").max = max;
+  $("reg-dias").value = max;
+}
+function abrirRegistro(){
+  if(!ultimo || oculto) return;
+  const hoy = new Date();
+  const prefijo = `${String(hoy.getFullYear()).slice(2)}${dos(hoy.getMonth() + 1)}${dos(hoy.getDate())}`;
+  const deHoy = registro.filter(x => String(x.lote).startsWith(prefijo)).length;
+  $("dlg-resumen").textContent = `${ultimo.resumen} · ${conComa(ultimo.temperatura)} °C · ${formato(ultimo.tiempo)}`;
+  $("reg-lote").value = `${prefijo}-${dos(deHoy + 1)}`;
+  $("reg-responsable").value = leer("sousvide-responsable", "");
+  $("reg-bolsas").value = 1;
+  $("reg-conservacion").hidden = !ultimo.caducable;
+  ajustarDias();
+  $("reg-error").hidden = true;
+  $("dlg-registro").showModal();
+}
+function guardarRegistro(imprimir){
+  const r = ultimo;
+  const lote = $("reg-lote").value.trim();
+  const bolsas = parseInt($("reg-bolsas").value, 10);
+  const frio = $("reg-frio").value;
+  const dias = parseInt($("reg-dias").value, 10);
+  const error = t => { $("reg-error").textContent = t; $("reg-error").hidden = false; };
+  if(!lote) return error("Escribe el lote.");
+  if(!(bolsas >= 1 && bolsas <= 60)) return error("El número de bolsas debe estar entre 1 y 60.");
+  if(r.caducable && !(dias >= 1 && dias <= DIAS_MAX[frio])) return error(`Los días de vida útil deben estar entre 1 y ${DIAS_MAX[frio]}.`);
+
+  const ahora = new Date();
+  let conservacion = "", caducidad;
+  if(r.caducable){
+    const fin = new Date(ahora); fin.setDate(fin.getDate() + dias);
+    conservacion = `${conComa(frio)} °C o menos`;
+    caducidad = fechaTexto(fin);
+  } else if(r.conservar){
+    conservacion = "Refrigeración"; caducidad = "Según APPCC";
+  } else {
+    caducidad = "Consumo inmediato";
+  }
+  const responsable = $("reg-responsable").value.trim();
+  guardar("sousvide-responsable", responsable);
+  const reg = {
+    id: nuevoId(), fecha: `${fechaTexto(ahora)} ${horaTexto(ahora)}`, lote,
+    producto: r.d.nombre, pieza: r.resumen,
+    temperatura: r.temperatura, tiempo: r.tiempo,
+    objetivo: r.conservar ? "Cocción-enfriado" : "Servicio inmediato",
+    pasteurizado: r.pasteurizado === null ? "—" : (r.pasteurizado ? "Sí" : "No"),
+    conservacion, dias: r.caducable ? dias : "", caducidad, responsable, bolsas,
+    alergenos: r.d.pescado ? "Pescado" : (r.d.fijo ? "Huevos" : "")
+  };
+  registro.unshift(reg);
+  guardar("sousvide-registro", registro);
+  construirRegistro();
+  $("dlg-registro").close();
+  if(imprimir) imprimirEtiquetas(reg);
+}
+function construirRegistro(){
+  $("registro-cuerpo").innerHTML = registro.map(x => `<tr data-id="${x.id}">
+    <td>${esc(x.fecha)}</td><td>${esc(x.lote)}</td><td>${esc(x.pieza)}</td>
+    <td>${conComa(x.temperatura)} °C · ${formato(x.tiempo)}</td><td>${esc(x.pasteurizado)}</td>
+    <td>${esc(x.conservacion || "—")}</td><td><strong>${esc(x.caducidad)}</strong></td>
+    <td>${esc(x.responsable || "—")}</td><td>${esc(x.bolsas)}</td>
+    <td><button type="button" data-accion="etiqueta">Etiquetas</button><button type="button" class="secundario" data-accion="quitar">Borrar</button></td>
+  </tr>`).join("");
+  $("registro-vacio").hidden = registro.length > 0;
+  $("registro-caja").hidden = registro.length === 0;
+  $("btn-exportar").disabled = registro.length === 0;
+}
+function accionRegistro(ev){
+  const boton = ev.target.closest("button[data-accion]");
+  if(!boton) return;
+  const id = boton.closest("tr").dataset.id;
+  const x = registro.find(y => y.id === id);
+  if(!x) return;
+  if(boton.dataset.accion === "etiqueta"){ imprimirEtiquetas(x); return; }
+  if(!confirm(`¿Borrar del registro el lote ${x.lote}? No se puede deshacer.`)) return;
+  registro = registro.filter(y => y.id !== id);
+  guardar("sousvide-registro", registro); construirRegistro();
+}
+function imprimirEtiquetas(x){
+  const una = `<div class="etiqueta">
+    <div class="et-producto">${esc(x.producto)}</div>
+    <div>${esc(x.pieza.split(" · ").slice(1).join(" · "))}</div>
+    <div>Elaboración: ${esc(x.fecha)}</div>
+    <div class="et-caducidad">Caducidad: ${esc(x.caducidad)}</div>
+    <div>Lote: <strong>${esc(x.lote)}</strong>${x.conservacion ? ` · Conservar a ${esc(x.conservacion)}` : ""}</div>
+    <div>Cocción: ${conComa(x.temperatura)} °C · ${formato(x.tiempo)} · Pasteurizado: ${esc(x.pasteurizado)}</div>
+    <div>Alérgenos: ${x.alergenos ? `<strong>${esc(x.alergenos)}</strong>` : "______________"}</div>
+    <div>Elaborado por: ${esc(x.responsable || "______________")}</div>
+  </div>`;
+  $("etiquetas").innerHTML = una.repeat(x.bolsas);
+  document.body.classList.add("modo-etiqueta");
+  window.print();
+}
+function exportarCSV(){
+  // Punto y coma y marca BOM para que Excel en español lo abra bien.
+  const campo = v => {
+    let t = String(v);
+    if(/^[=+\-@]/.test(t)) t = "'" + t;      // evita que se interprete como fórmula
+    return `"${t.replace(/"/g, '""')}"`;
+  };
+  const cabecera = ["Fecha y hora", "Lote", "Producto", "Pieza", "Temperatura del baño (°C)", "Tiempo (min)", "Objetivo",
+                    "Pasteurizado", "Conservación", "Días de vida útil", "Caducidad", "Elaborado por", "Bolsas", "Alérgenos"];
+  const filas = registro.map(x => [x.fecha, x.lote, x.producto, x.pieza, conComa(x.temperatura), x.tiempo, x.objetivo,
+                                   x.pasteurizado, x.conservacion, x.dias, x.caducidad, x.responsable, x.bolsas, x.alergenos]);
+  const texto = "﻿" + [cabecera].concat(filas).map(f => f.map(campo).join(";")).join("\r\n");
+  const hoy = new Date();
+  const enlace = document.createElement("a");
+  enlace.href = URL.createObjectURL(new Blob([texto], {type: "text/csv;charset=utf-8"}));
+  enlace.download = `registro-sous-vide-${hoy.getFullYear()}-${dos(hoy.getMonth() + 1)}-${dos(hoy.getDate())}.csv`;
+  document.body.appendChild(enlace); enlace.click(); enlace.remove();
+  setTimeout(() => URL.revokeObjectURL(enlace.href), 1000);
+}
+
+// --- Arranque --------------------------------------------------------------
+function cadaMedioSegundo(){
+  pintarRelojes();
+  pintarPlan();
+  pintarServicio();
+  const hf = $("hora-fin");
+  if(hf && ultimo) hf.textContent = horaTexto(new Date(Date.now() + ultimo.tiempo * 60000));
+}
+function iniciar(){
+  relojes = leer("sousvide-relojes", []).filter(r => r && r.id && (r.fin || r.restante !== null));
+  plan = leer("sousvide-plan", []).filter(x => x && x.id && x.servicio);
+  registro = leer("sousvide-registro", []).filter(x => x && x.id);
+  alumno = leer("sousvide-alumno", false) === true;
+  $("modo-alumno").checked = alumno;
+
+  ajustarCampos();
+  mostrar();
+  $("producto").addEventListener("change", () => { ajustarCampos(); cambio(); });
+  $("forma").addEventListener("change", () => { ajustarCampos(); cambio(); });
+  ["grosor", "punto", "inicial", "objetivo"].forEach(id => {
+    $(id).addEventListener("input", cambio);
+    $(id).addEventListener("change", cambio);
+  });
+  $("servicio").addEventListener("input", () => { pintarServicio(); actualizarAcciones(); });
+  $("modo-alumno").addEventListener("change", () => {
+    alumno = $("modo-alumno").checked;
+    guardar("sousvide-alumno", alumno);
+    ajustarCampos(); cambio();
+  });
+  $("btn-comprobar").addEventListener("click", comprobar);
+  $("btn-anadir").addEventListener("click", () => {
+    if(ultimo && !oculto) anadirReloj(ultimo.resumen, ultimo.temperatura, ultimo.tiempo);
+  });
+  $("relojes").addEventListener("click", accionReloj);
+  $("btn-plan").addEventListener("click", anadirPlan);
+  $("plan-cuerpo").addEventListener("click", accionPlan);
+  $("btn-vaciar-plan").addEventListener("click", () => { plan = []; guardar("sousvide-plan", plan); construirPlan(); });
+  $("btn-registrar").addEventListener("click", abrirRegistro);
+  $("reg-frio").addEventListener("change", ajustarDias);
+  $("reg-guardar").addEventListener("click", () => guardarRegistro(false));
+  $("reg-guardar-imprimir").addEventListener("click", () => guardarRegistro(true));
+  $("reg-cancelar").addEventListener("click", () => $("dlg-registro").close());
+  $("registro-cuerpo").addEventListener("click", accionRegistro);
+  $("btn-exportar").addEventListener("click", exportarCSV);
+  $("btn-imprimir").addEventListener("click", () => window.print());
+  window.addEventListener("afterprint", () => document.body.classList.remove("modo-etiqueta"));
+
+  construirRelojes();
+  construirPlan();
+  construirRegistro();
+  setInterval(cadaMedioSegundo, 500);
+
+  // Instalable y sin conexión: solo funciona cuando la página se sirve por http(s).
+  if("serviceWorker" in navigator && location.protocol.startsWith("http")){
+    navigator.serviceWorker.register("sw.js").catch(() => {});
+  }
+}
+if(typeof document !== "undefined") iniciar();
+</script>
+
+</body>
+</html>
