@@ -71,6 +71,23 @@
   dialog::backdrop{background:rgba(0,0,0,.4)}
   dialog h2{margin-top:0}
   #etiquetas{display:none}
+  .cocina{position:fixed;inset:0;z-index:1000;background:#111;color:#fff;padding:20px;box-sizing:border-box;overflow-y:auto}
+  .cocina[hidden]{display:none}
+  .cocina-cabecera{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+  .cocina-hora{font-size:clamp(30px,5vw,52px);font-weight:bold;font-variant-numeric:tabular-nums}
+  .cocina button{font-size:20px;padding:14px 22px}
+  .cocina button.secundario{background:#3c4043;color:#fff}
+  .cocina-proxima{margin-top:14px;padding:12px 16px;border-radius:12px;background:#2b2a1d;color:#ffd54f;font-size:clamp(18px,2.4vw,26px)}
+  .cocina-relojes{display:grid;gap:16px;margin-top:16px;grid-template-columns:repeat(auto-fit,minmax(min(100%,440px),1fr))}
+  .cocina-reloj,.cocina-vacio{background:#222;border-radius:16px;padding:20px;border-left:10px solid #1a73e8}
+  .cocina-vacio{margin-top:16px;border-left-color:#5f6368}
+  .cocina-reloj.pausa{border-left-color:#9aa0a6;opacity:.75}
+  .cocina-reloj.fin{background:#6b1712;border-left-color:#ff5252;animation:parpadeo 1s steps(2) infinite}
+  @keyframes parpadeo{50%{background:#a32219}}
+  @media (prefers-reduced-motion:reduce){.cocina-reloj.fin{animation:none}}
+  .cocina-nombre{font-size:clamp(18px,2.4vw,26px);line-height:1.3}
+  .cocina-cuenta{font-size:clamp(64px,13vw,150px);font-weight:bold;font-variant-numeric:tabular-nums;line-height:1.05;margin:6px 0}
+  .cocina-estado{font-size:clamp(17px,2.2vw,24px);color:#ddd;margin-bottom:14px}
   .etiqueta{display:inline-block;box-sizing:border-box;width:90mm;min-height:50mm;padding:4mm;margin:0 3mm 3mm 0;border:1px solid #000;font-size:11pt;line-height:1.35;vertical-align:top;break-inside:avoid}
   .etiqueta .et-producto{font-size:15pt;font-weight:bold}
   .etiqueta .et-caducidad{font-size:13pt;font-weight:bold;margin:1mm 0}
@@ -203,7 +220,10 @@
     <div class="card zona-relojes no-imprimir">
       <div class="relojes-cabecera">
         <h2>Temporizadores</h2>
-        <button type="button" id="btn-anadir">Añadir con este tiempo</button>
+        <div class="botones">
+          <button type="button" id="btn-anadir">Añadir con este tiempo</button>
+          <button type="button" id="btn-cocina" class="secundario">Modo cocina</button>
+        </div>
       </div>
       <p class="nota" id="relojes-vacio">Ninguno en marcha. Cada bolsa que metas en el baño puede tener el suyo.</p>
       <div id="relojes"></div>
@@ -269,6 +289,19 @@
 </dialog>
 
 <div id="etiquetas"></div>
+
+<div class="cocina no-imprimir" id="cocina" hidden role="dialog" aria-modal="true" aria-label="Modo cocina">
+  <div class="cocina-cabecera">
+    <div class="cocina-hora" id="cocina-hora">--:--</div>
+    <div class="botones">
+      <button type="button" id="cocina-anadir">Añadir temporizador</button>
+      <button type="button" id="cocina-salir" class="secundario">Salir</button>
+    </div>
+  </div>
+  <div class="cocina-proxima" id="cocina-proxima" hidden></div>
+  <div class="cocina-relojes" id="cocina-relojes"></div>
+  <div class="cocina-vacio" id="cocina-vacio" hidden></div>
+</div>
 
 <script>
 // ---------------------------------------------------------------------------
@@ -634,9 +667,19 @@ function relojTexto(ms){
   const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), seg = s % 60;
   return h > 0 ? `${h}:${dos(m)}:${dos(seg)}` : `${dos(m)}:${dos(seg)}`;
 }
+// El sonido solo se puede preparar tras un toque o clic de la persona usuaria;
+// se prepara al añadir un temporizador o al abrir el modo cocina.
+let audio = null;
+function prepararAudio(){
+  try{
+    if(!audio) audio = new (window.AudioContext || window.webkitAudioContext)();
+    if(audio.state === "suspended") audio.resume();
+  }catch(err){}
+}
 function pitido(){
   try{
-    const ctx = new (window.AudioContext || window.webkitAudioContext)();
+    prepararAudio();
+    const ctx = audio;
     [0, 0.4, 0.8].forEach(t => {
       const o = ctx.createOscillator(), g = ctx.createGain();
       o.frequency.value = 880; o.connect(g); g.connect(ctx.destination);
@@ -645,6 +688,14 @@ function pitido(){
     });
   }catch(err){}
 }
+
+// Estado de un temporizador para pintarlo (lo usan la lista y el modo cocina).
+function estadoReloj(r){
+  if(r.restante !== null) return {clase:"pausa", cuenta:relojTexto(r.restante), texto:"En pausa", boton:"Reanudar", fin:false};
+  if(r.fin - Date.now() <= 0) return {clase:"fin", cuenta:"00:00", texto:`¡Tiempo cumplido! Terminó a las ${horaTexto(new Date(r.fin))}`, boton:"Pausar", fin:true};
+  return {clase:"", cuenta:relojTexto(r.fin - Date.now()), texto:`Termina a las ${horaTexto(new Date(r.fin))}`, boton:"Pausar", fin:false};
+}
+function ponerTexto(el, t){ if(el.textContent !== t) el.textContent = t; }
 
 // Crea las tarjetas; solo se llama al añadir o quitar un temporizador.
 function construirRelojes(){
@@ -664,6 +715,7 @@ function construirRelojes(){
     caja.appendChild(t);
   });
   $("relojes-vacio").hidden = relojes.length > 0;
+  construirCocina();
   pintarRelojes();
 }
 
@@ -671,34 +723,26 @@ function construirRelojes(){
 function pintarRelojes(){
   let cumplidos = 0, cambios = false;
   relojes.forEach(r => {
+    const e = estadoReloj(r);
+    if(e.fin){
+      cumplidos++;
+      if(!r.avisado){ r.avisado = true; cambios = true; pitido(); }
+    }
     const t = $("relojes").querySelector(`[data-id="${r.id}"]`);
     if(!t) return;
-    const caja = t.querySelector(".reloj"), estado = t.querySelector(".reloj-estado");
+    t.className = "reloj-tarjeta" + (e.clase ? " " + e.clase : "");
+    ponerTexto(t.querySelector(".reloj"), e.cuenta);
+    ponerTexto(t.querySelector(".reloj-estado"), e.texto);
     const pausa = t.querySelector('[data-accion="pausa"]');
-    if(r.restante !== null){
-      t.className = "reloj-tarjeta pausa";
-      caja.textContent = relojTexto(r.restante);
-      estado.textContent = "En pausa";
-      pausa.textContent = "Reanudar"; pausa.disabled = false;
-    } else if(r.fin - Date.now() <= 0){
-      cumplidos++;
-      t.className = "reloj-tarjeta fin";
-      caja.textContent = "00:00";
-      estado.textContent = `¡Tiempo cumplido! Terminó a las ${horaTexto(new Date(r.fin))}`;
-      pausa.textContent = "Pausar"; pausa.disabled = true;
-      if(!r.avisado){ r.avisado = true; cambios = true; pitido(); }
-    } else {
-      t.className = "reloj-tarjeta";
-      caja.textContent = relojTexto(r.fin - Date.now());
-      estado.textContent = `Termina a las ${horaTexto(new Date(r.fin))}`;
-      pausa.textContent = "Pausar"; pausa.disabled = false;
-    }
+    ponerTexto(pausa, e.boton); pausa.disabled = e.fin;
   });
   if(cambios) guardar("sousvide-relojes", relojes);
   document.title = (cumplidos ? `¡Tiempo! (${cumplidos}) · ` : "") + "Calculadora sous vide";
+  pintarCocina();
 }
 
 function anadirReloj(resumen, temperatura, minutos){
+  prepararAudio();
   relojes.push({
     id: nuevoId(),
     etiqueta: `${resumen} · ${conComa(temperatura)} °C · ${formato(minutos)}`,
@@ -706,10 +750,13 @@ function anadirReloj(resumen, temperatura, minutos){
   });
   guardar("sousvide-relojes", relojes); construirRelojes();
 }
+// Sirve para los botones de la lista y los del modo cocina.
 function accionReloj(ev){
   const boton = ev.target.closest("button[data-accion]");
   if(!boton) return;
-  const id = boton.closest(".reloj-tarjeta").dataset.id;
+  const tarjeta = boton.closest("[data-id]");
+  if(!tarjeta) return;
+  const id = tarjeta.dataset.id;
   const r = relojes.find(x => x.id === id);
   if(!r) return;
   if(boton.dataset.accion === "quitar"){
@@ -720,6 +767,106 @@ function accionReloj(ev){
   if(r.restante !== null){ r.fin = Date.now() + r.restante; r.restante = null; }
   else { r.restante = Math.max(0, r.fin - Date.now()); r.fin = null; }
   guardar("sousvide-relojes", relojes); pintarRelojes();
+}
+
+// --- Modo cocina (pantalla completa) ---------------------------------------
+let bloqueoPantalla = null;      // mantiene la pantalla encendida mientras está abierto
+let enPantallaCompleta = false;
+const cocinaAbierta = () => !$("cocina").hidden;
+
+async function mantenerPantalla(){
+  try{
+    if(cocinaAbierta() && "wakeLock" in navigator && document.visibilityState === "visible"){
+      bloqueoPantalla = await navigator.wakeLock.request("screen");
+    }
+  }catch(err){}
+}
+function abrirCocina(){
+  prepararAudio();
+  $("cocina").hidden = false;
+  document.body.style.overflow = "hidden";
+  construirCocina();
+  const el = document.documentElement;
+  const pedir = el.requestFullscreen || el.webkitRequestFullscreen;
+  if(pedir){
+    try{
+      const p = pedir.call(el);
+      if(p && p.then) p.then(() => { enPantallaCompleta = true; }).catch(() => {});
+      else enPantallaCompleta = true;
+    }catch(err){}
+  }
+  mantenerPantalla();
+  $("cocina-salir").focus();
+}
+function cerrarCocina(){
+  if(!cocinaAbierta()) return;
+  $("cocina").hidden = true;
+  document.body.style.overflow = "";
+  enPantallaCompleta = false;
+  const fuera = document.exitFullscreen || document.webkitExitFullscreen;
+  if((document.fullscreenElement || document.webkitFullscreenElement) && fuera){
+    try{ const p = fuera.call(document); if(p && p.catch) p.catch(() => {}); }catch(err){}
+  }
+  if(bloqueoPantalla){ bloqueoPantalla.release().catch(() => {}); bloqueoPantalla = null; }
+  $("btn-cocina").focus();
+}
+// Al salir de la pantalla completa con Esc o el gesto del sistema, se cierra también el modo cocina.
+function cambioPantallaCompleta(){
+  if(!(document.fullscreenElement || document.webkitFullscreenElement) && enPantallaCompleta) cerrarCocina();
+}
+
+function construirCocina(){
+  if(!cocinaAbierta()) return;
+  $("cocina-relojes").innerHTML = relojes.map(r => `<div class="cocina-reloj" data-id="${r.id}">
+      <div class="cocina-nombre">${esc(r.etiqueta)}</div>
+      <div class="cocina-cuenta" role="timer"></div>
+      <div class="cocina-estado"></div>
+      <div class="botones">
+        <button type="button" class="secundario" data-accion="pausa">Pausar</button>
+        <button type="button" class="secundario" data-accion="quitar">Quitar</button>
+      </div>
+    </div>`).join("");
+  pintarCocina();
+}
+function pintarCocina(){
+  if(!cocinaAbierta()) return;
+  const ahora = Date.now();
+  ponerTexto($("cocina-hora"), horaTexto(new Date(ahora)));
+  $("cocina-anadir").disabled = !ultimo || oculto;
+
+  relojes.forEach(r => {
+    const t = $("cocina-relojes").querySelector(`[data-id="${r.id}"]`);
+    if(!t) return;
+    const e = estadoReloj(r);
+    t.className = "cocina-reloj" + (e.clase ? " " + e.clase : "");
+    ponerTexto(t.querySelector(".cocina-cuenta"), e.cuenta);
+    ponerTexto(t.querySelector(".cocina-estado"), e.texto);
+    const pausa = t.querySelector('[data-accion="pausa"]');
+    ponerTexto(pausa, e.boton); pausa.disabled = e.fin;
+  });
+
+  // Sin temporizadores: muestra la pieza calculada para tenerla a la vista.
+  const vacio = $("cocina-vacio");
+  vacio.hidden = relojes.length > 0;
+  if(!vacio.hidden){
+    const html = ultimo && !oculto
+      ? `<div class="cocina-nombre">${esc(ultimo.resumen)}</div>
+         <div class="cocina-cuenta">${conComa(ultimo.temperatura)} °C</div>
+         <div class="cocina-estado">${formato(ultimo.tiempo)} en el baño. Pulsa «Añadir temporizador» al meter la bolsa.</div>`
+      : `<div class="cocina-estado">Calcula una pieza y pulsa «Añadir temporizador» al meter la bolsa.</div>`;
+    if(vacio.dataset.html !== html){ vacio.innerHTML = html; vacio.dataset.html = html; }
+  }
+
+  // Próxima pieza del plan de servicio que aún hay que meter en el baño.
+  const proxima = plan
+    .map(x => ({x, entrada: x.servicio - x.tiempo * 60000}))
+    .filter(o => o.entrada > ahora)
+    .sort((a, b) => a.entrada - b.entrada)[0];
+  const caja = $("cocina-proxima");
+  caja.hidden = !proxima;
+  if(proxima){
+    ponerTexto(caja, `Próxima entrada al baño: ${horaTexto(new Date(proxima.entrada))} · ${proxima.x.resumen} · ${conComa(proxima.x.temperatura)} °C (faltan ${formato(Math.ceil((proxima.entrada - ahora) / 60000))})`);
+  }
 }
 
 // --- Plan de servicio (planificación hacia atrás) --------------------------
@@ -923,6 +1070,16 @@ function iniciar(){
     if(ultimo && !oculto) anadirReloj(ultimo.resumen, ultimo.temperatura, ultimo.tiempo);
   });
   $("relojes").addEventListener("click", accionReloj);
+  $("btn-cocina").addEventListener("click", abrirCocina);
+  $("cocina-salir").addEventListener("click", cerrarCocina);
+  $("cocina-anadir").addEventListener("click", () => {
+    if(ultimo && !oculto) anadirReloj(ultimo.resumen, ultimo.temperatura, ultimo.tiempo);
+  });
+  $("cocina-relojes").addEventListener("click", accionReloj);
+  document.addEventListener("keydown", ev => { if(ev.key === "Escape" && cocinaAbierta()) cerrarCocina(); });
+  document.addEventListener("fullscreenchange", cambioPantallaCompleta);
+  document.addEventListener("webkitfullscreenchange", cambioPantallaCompleta);
+  document.addEventListener("visibilitychange", mantenerPantalla);
   $("btn-plan").addEventListener("click", anadirPlan);
   $("plan-cuerpo").addEventListener("click", accionPlan);
   $("btn-vaciar-plan").addEventListener("click", () => { plan = []; guardar("sousvide-plan", plan); construirPlan(); });
